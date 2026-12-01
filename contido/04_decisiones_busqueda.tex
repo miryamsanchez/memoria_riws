@@ -1,0 +1,59 @@
+\chapter{Estrategia de búsqueda y evaluación}
+\label{chap:decisiones_busqueda}
+
+En este capítulo se describe el diseño progresivo de la estrategia de recuperación sobre Elasticsearch y su evaluación empírica mediante un conjunto de consultas representativas.
+
+\section{Evolución y diseño de la estrategia de consulta}
+\label{sec:estrategias_consulta}
+
+Con el fin de contrastar el impacto de cada decisión sobre la relevancia, se implementaron tres estrategias en el módulo viajesindex:
+\begin{enumerate}
+    \item Búsqueda simple (consulta\_simple.py): línea base con consulta match exclusivamente sobre el campo texto.
+    \item Búsqueda multi-campo (consulta\_multi\_campo.py): amplía la búsqueda a título y texto mediante multi\_match (best\_fields), asignando el doble de peso al título.
+    \item Estrategia final (busqueda.py): combina ponderación diferenciada de campos, coincidencia de frases exactas, filtrado booleano sin penalización y resaltado de fragmentos.
+\end{enumerate}
+
+La función construir\_consulta de busqueda.py articula una consulta compuesta bool con tres decisiones clave:
+\begin{itemize}
+    \item Ponderación de campos: evalúa título (peso 4), secciones (peso 2), descripción (peso 2) y texto (peso 1), priorizando coincidencias en el título y compensando la presencia asimétrica de descripción (Spain.info) y secciones (Wikivoyage).
+    \item Frase exacta y términos sueltos: combina una subconsulta de tipo phrase con impulso 3 (para premiar expresiones completas) y otra de tipo best\_fields con tie\_breaker 0,3. El parámetro de coincidencia mínima se mantuvo sin restricción (None) para priorizar la cobertura frente a exigir todos los términos.
+    \item Filtros exactos y resaltado: aplica cláusulas filter sobre los campos exactos validados (tipo, fuente, ciudad y país) sin alterar la puntuación, y extrae un fragmento resaltado de 200 caracteres sobre el texto (con respaldo en la descripción o en el inicio del texto).
+\end{itemize}
+
+\section{Evaluación experimental y análisis}
+\label{sec:evaluacion_experimental}
+
+Mediante el script evaluacion.py (con los 5 primeros resultados por consulta) se ejecutaron cuatro consultas del dominio y dos variantes filtradas, registrando la salida en resultados\_evaluacion.txt. El Cuadro~\ref{tab:evaluacion-busqueda} resume los tres primeros resultados de cada estrategia.
+\begin{table}[htbp]
+    \centering
+    \scriptsize
+    \renewcommand{\arraystretch}{1.08}
+    \setlength{\tabcolsep}{3.5pt}
+    \caption{Comparativa de los tres primeros resultados y puntuaciones por estrategia}
+    \label{tab:evaluacion-busqueda}
+    \begin{tabular}{|>{\raggedright\arraybackslash}p{2.2cm}|>{\raggedright\arraybackslash}p{2.8cm}|>{\raggedright\arraybackslash}p{2.8cm}|>{\raggedright\arraybackslash}p{2.9cm}|}
+        \hline \textbf{Consulta / \newline Filtros} & \textbf{Simple (texto)} & \textbf{Multi-campo} & \textbf{Estrategia final} \\
+        \hline qué ver en Santiago de Compostela & 1. Santiago de Compostela (12,20)\newline 2. A Coruña (Provincia) (11,90)\newline 3. Portal oficial de turismo de España (11,22) & 1. Santiago de Compostela (20,29)\newline 2. A Coruña (Provincia) (11,90)\newline 3. Portal oficial de turismo de España (11,22) & 1. Santiago de Compostela (49,86)\newline 2. Playa de Santiago (22,21)\newline 3. Galicia (21,99) \\
+        \hline rutas de naturaleza en Andalucía & 1. Cádiz (Provincia) (9,49)\newline 2. Jaén (Provincia) (9,44)\newline 3. Sevilla (Provincia) (9,03) & 1. Rutas (14,62)\newline 2. Naturaleza (14,62)\newline 3. Andalucía (14,62) & 1. Rutas (34,49)\newline 2. Naturaleza (33,77)\newline 3. Andalucía (31,68) \\
+        \hline gastronomía y enoturismo en La Rioja & 1. Gastronomía y enoturismo (20,07)\newline 2. Vitoria-Gasteiz (9,22)\newline 3. La Rioja (Argentina) (8,71) & 1. Gastronomía y enoturismo (22,23)\newline 2. La Rioja (Argentina) (11,11)\newline 3. Vitoria-Gasteiz (9,22) & 1. Gastronomía y enoturismo (53,18)\newline 2. La Rioja (Argentina) (24,84)\newline 3. Hidalgo (10,73) \\
+        \hline playas de las Islas Baleares & 1. Islas Baleares (12,11)\newline 2. Eivissa (11,23)\newline 3. Ibiza (Isla) (10,70) & 1. Islas Baleares (19,40)\newline 2. Eivissa (11,23)\newline 3. Ibiza (Isla) (10,70) & 1. Islas Baleares (74,65)\newline 2. Costas y playas (26,79)\newline 3. Playa de Santiago (23,73) \\
+        \hline gastronomía y enoturismo en La Rioja (fuente: spain.info) & No aplica & No aplica & 1. Gastronomía y enoturismo (53,18)\newline 2. Galicia (9,44)\newline 3. Vitoria-Gasteiz (9,22) \\
+        \hline qué ver en Santiago de Compostela (fuente: es.wikivoyage.org, tipo: destino) & No aplica & No aplica & 1. Isla de Santiago (19,81)\newline 2. Santiago de Chile (19,74)\newline 3. Ribadesella (7,89) \\
+        \hline
+    \end{tabular}
+\end{table}
+
+El contraste entre las tres estrategias permite identificar los siguientes aciertos principales:
+\begin{itemize}
+    \item Separación del resultado exacto: en consultas con topónimos definidos («qué ver en Santiago de Compostela» o «playas de las Islas Baleares»), la estrategia final mantiene el documento principal en primera posición y multiplica la brecha respecto al segundo (49,86 frente a 22,21 y 74,65 frente a 26,79).
+    \item Promoción de páginas regionales: en «rutas de naturaleza en Andalucía», la búsqueda simple solo recuperaba provincias; al ponderar el título, Andalucía asciende al tercer puesto (31,68).
+    \item Efectividad del filtrado por fuente: al restringir «gastronomía y enoturismo en La Rioja» a spain.info, desaparece el destino homónimo La Rioja (Argentina) procedente de Wikivoyage.
+\end{itemize}
+
+Por otro lado, se observaron cuatro limitaciones relevantes:
+\begin{itemize}
+    \item Coincidencia parcial sin exigencia mínima: al bastar con que coincida un término tras la lematización, aparecen falsos positivos que comparten una raíz frecuente (Playa de Santiago, Isla de Santiago, Santiago de Chile o Islas Malvinas).
+    \item Ruido de interfaz en Spain.info: el analizador spanish conserva la raíz verbal ver, haciendo que el texto repetido «Ver más» puntúe en la mayoría de páginas del portal.
+    \item Sobreponderación de títulos genéricos cortos: en «rutas de naturaleza en Andalucía», las categorías Rutas (34,49) y Naturaleza (33,77) superan a Andalucía (31,68) por el peso asignado a títulos de una sola palabra.
+    \item Ambigüedad geográfica y cobertura en Wikivoyage: sin filtro por país, La Rioja (Argentina) ocupa el segundo puesto (24,84) y, al filtrar Santiago por es.wikivoyage.org, predominan guías internacionales (Isla de Santiago, Santiago de Chile) rastreadas desde la portada de España.
+\end{itemize}

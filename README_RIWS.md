@@ -890,3 +890,19 @@ viajesllm/
 │   └── completion/       Particiones de entrada para extracción de ciudad y país
 └── output/
     └── overview/         Respuestas descargadas en bruto (<particion>.jsonl)
+
+#### Carga del enriquecimiento en el índice
+
+`viajesindex/llm.py` une `index.jsonl` con las respuestas del LLM (`overview.jsonl` y `completion.jsonl`) y genera `enriched_index.jsonl`, que añade el campo `resumen` y completa `ciudad` y `pais` en Wikivoyage. Si el LLM no ha respondido para un documento, se conservan sus valores originales (en spain.info, `ciudad` y `pais`).
+
+El campo `resumen` (`text`, analizador `spanish`) está definido en `viajesindex/enriched_index.py`, que se usa si se recrea el índice. Para no recrearlo, `viajesindex/actualizar_resumen.py` añade el campo al índice existente con `put_mapping` y actualiza por `id` los campos `resumen`, `ciudad` y `pais` (`doc_as_upsert`). Se ejecuta desde la raíz del repositorio, con `enriched_index.jsonl` en `viajesindex/`:
+
+```
+python .\viajesindex\actualizar_resumen.py
+```
+
+Resultado: los 828 documentos tienen `resumen`, y los 316 de spain.info mantienen `pais`. 27 documentos de Wikivoyage siguen sin `pais`.
+
+Las respuestas del LLM se limpian antes de guardarse (`limpiar_resumen` en `llm.py`): se quitan las comillas de los extremos y las frases previas del modelo.
+
+En la interfaz, `/api/buscar` devuelve además el campo `resumen` y cada resultado lo muestra como descripción principal, bajo el título. El fragmento resaltado se muestra debajo cuando contiene coincidencias; si un documento no tiene `resumen`, la tarjeta se muestra como antes. Cambios en `viajesweb/app.py`, `viajesweb/static/app.js` y `viajesweb/static/styles.css`.

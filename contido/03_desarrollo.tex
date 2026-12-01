@@ -1,0 +1,66 @@
+\chapter{Desarrollo del sistema}
+\label{chap:desarrollo}
+
+En este capítulo se detalla la implementación de las fases de extracción de datos web (crawling), preparación de los registros e indexación en Elasticsearch, siguiendo el esquema unificado definido en el capítulo anterior.
+
+\section{Arquitectura y fase de crawling con Scrapy}
+\label{sec:crawling}
+
+El repositorio se estructura en dos paquetes independientes de Python ejecutados sobre Python 3.13 en Windows 10 con entorno virtual aislado (.venv) y dependencias fijadas en requirements.txt: viajescrawling (proyecto Scrapy encargado del rastreo, limpieza y exportación a JSON Lines) y viajesindex (creación del índice en Elasticsearch, carga masiva y funciones de búsqueda).
+
+
+\section{Configuracion de Scrapy y spiders especializados}
+\label{sec:configuracion_spiders}
+En viajescrawling/settings.py y en cada spider se configuran las reglas de cortesía web y control de alcance detalladas en el Cuadro~\ref{tab:config-crawling}, manteniendo además la restricción por dominio y el filtro de peticiones duplicadas de Scrapy.
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Parámetros de configuración y control de alcance en Scrapy}
+    \label{tab:config-crawling}
+    \begin{tabular}{|p{4.9cm}|p{3.cm}|p{4.2cm}|}
+        \hline \textbf{Parámetro} & \textbf{Valor} & \textbf{Función} \\
+        \hline ROBOTSTXT\_OBEY & True & Respeta las directivas robots.txt \\
+        \hline USER\_AGENT & RISW-practica-UDC & Identificación con contacto del grupo \\
+        \hline CONCURRENT\_REQUESTS\_ \newline PER\_DOMAIN & 2 & Límite de peticiones simultáneas \\
+        \hline DOWNLOAD\_DELAY / AUTOTHROTTLE & 3 s / True & Pausa base y ajuste dinámico de ritmo \\
+        \hline CLOSESPIDER\_ITEMCOUNT & 300 & Tope de ítems por ejecución \\
+        \hline DEPTH\_LIMIT & 3 & Profundidad máxima desde la semilla \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Para extraer el contenido de cada fuente se implementaron dos spiders especializados:
+\begin{enumerate}
+    \item Spider spaininfo (spaininfo.py): parte de \url{https://www.spain.info/es/} y sigue rutas internas coincidentes con las categorías editoriales (/es/destino/, /es/region/, /es/ciudades/, /es/arte-cultura/, /es/costas-playas/, /es/naturaleza/, /es/gastronomia-enoturismo/, /es/deporte-aventura/ y /es/rutas/), descartando parámetros y anclas. Extrae el título desde h1, la descripción desde las metaetiquetas description u og:description, y el cuerpo textual mediante XPath sobre main (con respaldo en body), excluyendo script, style, nav, footer y noscript. Infiere el tipo desde la ruta, asigna España como país y rellena la ciudad con el título cuando el tipo es destino.
+    \item Spider wikivoyage (wikivoyage.py): parte de \url{https://es.wikivoyage.org/wiki/España} y sigue enlaces internos bajo /wiki/ sin dos puntos (:) ni almohadillas (\#). Extrae el título desde h1, concatena los tres primeros párrafos del contenido principal como descripción, recoge los encabezados h2 en la lista de secciones y extrae el texto de párrafos y listas. Fija el tipo como destino y deja ciudad y país vacíos al enlazar destinos de distintos países.
+\end{enumerate}
+
+\section{Preparación, limpieza y validación de datos}
+\label{sec:pipelines}
+
+Todos los ítems atraviesan secuencialmente dos pipelines antes de exportarse en UTF-8: LimpiezaPipeline (normaliza espacios en blanco, asigna valores por defecto coherentes, descarta registros sin título, sin URL de origen o con texto inferior a 200 caracteres y calcula un identificador determinista mediante SHA-256 sobre la URL) y DuplicadosPipeline (filtra duplicados en memoria tanto por identificador de URL como por huella SHA-256 del texto normalizado en minúsculas). Los resultados verificados mediante check.py se recogen en el Cuadro~\ref{tab:resultados-crawling}.
+
+\begin{table}[!htbp]
+    \centering
+    \caption{Resultados cuantitativos obtenidos tras la ejecución de los spiders}
+    \label{tab:resultados-crawling}
+    \begin{tabular}{|p{4.6cm}|p{3.8cm}|p{3.8cm}|}
+        \hline \textbf{Métrica} & \textbf{Spain.info} & \textbf{Wikivoyage} \\
+        \hline Documentos obtenidos / IDs distintos & 316 / 316 & 512 / 512 \\
+        \hline Reparto por tipo & destino: 220, región: 61, artículo: 34, ruta: 1 & destino: 512 \\
+        \hline Documentos sin descripción & 0 & 512 \\
+        \hline Longitud media del texto & 3.687 caracteres & 38.593 caracteres \\
+        \hline
+    \end{tabular}
+\end{table}
+
+Como limitaciones detectadas, el script check.py inspecciona únicamente los ficheros finales exportados, por lo que no registra el conteo exacto de ítems descartados durante el rastreo. Además, los documentos de Wikivoyage carecen de metadato de descripción y presentan una longitud media diez veces superior a Spain.info, mientras que el selector genérico sobre main en Spain.info arrastra cadenas repetitivas de interfaz como «Ver más».
+
+\section{Indexación en Elasticsearch}
+\label{sec:indexacion}
+
+Se creó el índice viajes en una instancia local de Elasticsearch (\url{http://localhost:9200}) con un shard primario, cero réplicas y esquema estricto (dynamic: strict), tomando cada página web como unidad documental.
+
+Tras una versión inicial (index\_antiguo.py) donde el campo secciones era de tipo keyword, en index\_mejora.py se redefinió como campo compuesto: tipo principal text con analizador spanish para búsquedas léxicas sobre los encabezados de Wikivoyage, y subcampo secciones.raw de tipo keyword para filtros exactos. Al comprobar con el endpoint \_analyze que el índice inicial no filtraba palabras vacías ni lematizaba, se eliminó y recreó con index\_mejora.py, verificando que «qué ver en Santiago de Compostela» se reducía a las raíces ver, santiag y compostel antes de reindexar.
+
+Finalmente, viajesindex/carga.py ingesta los 828 documentos unificados de index.jsonl mediante carga por lotes (streaming\_bulk con tamaño de lote 200), usando el hash SHA-256 como identificador de documento para asegurar idempotencia y ejecutando un refresco del índice al finalizar.
