@@ -1,2 +1,15 @@
 \chapter{Uso del LLM}
 \label{chap:llm}
+
+Junto al desarrollo del sistema descrito hasta el momento, se propocionó acceso a un LLM ($300.000$ tokens, y un script para realizar peticiones en \textit{batches}), para realizar una aproximación a los nuevos usos de estas tecnologías en el ámbito de la recuperación de la información.
+
+Para este proyecto, se optó por usar la herramienta para enriquecer el índice disponible. Se evitó la creación de documentos sintéticos para asegurar que todos los documentos originen del crawling de las páginas. Así se creó un script (\verb+crear_peticiones+) que generase programáticamente dos tipos de prompts que dado el título y parte del texto, generasen:
+
+\begin{itemize}
+  \item Valores para \verb+pais+ y \verb+ciudad+. Estos prompts se generaron exclusivamente para los documentos obtenidos por el spider \verb+wikivoyage+, documentos para los que estos campos quedaron vacíos.
+  Estos prompts implicaron añadir los resultados a los dos campos ya existentes.
+  \item Resúmenes cortos, a modo de \textit{overview}, generados para cada uno de los documentos.
+  Los resultados de estos prompts se añadieron como contenido de un nuevo campo \verb+resumen+ en el índice, de forma que este resumen esté disponible inmediatamente sin realizar peticiones extra a la hora de la búsqueda.
+\end{itemize}
+
+Para recoger todas estas modificaciones se crea un nuevo script (\verb+llm.py+) con el que se crea un nuevo jsonl que, sieguiendo los pasos anteriormeente descripts, funciona de fuente para la creación de un nuevo índice, (\verb+enriched_index+), que substituye el índice utilizado anteriormente.
