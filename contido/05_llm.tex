@@ -1,9 +1,9 @@
 \chapter{Uso del LLM}
 \label{chap:llm}
 
-Junto al desarrollo del sistema descrito hasta el momento, se propocionó acceso a un LLM ($300.000$ tokens, y un script para realizar peticiones en \textit{batches}), para realizar una aproximación a los nuevos usos de estas tecnologías en el ámbito de la recuperación de la información.
+De manera adicional al desarrollo del sistema descrito hasta el momento, se propocionó acceso a un LLM ($300.000$ tokens, y un script para realizar peticiones en \textit{batches}), para realizar una aproximación a los nuevos usos de estas tecnologías en el ámbito de la recuperación de la información.
 
-Para este proyecto, se optó por usar la herramienta para enriquecer el índice disponible. Se evitó la creación de documentos sintéticos para asegurar que todos los documentos originen del crawling de las páginas. Así se creó un script (\verb+crear_peticiones+) que generase programáticamente dos tipos de prompts que dado el título y parte del texto, generasen:
+Para este proyecto, se optó por usar la herramienta para enriquecer el índice disponible, evitando la creación de documentos sintéticos para asegurar que todos los documentos originen del crawling de las páginas. Así se creó un script (\verb+crear_peticiones+) que generase programáticamente dos tipos de prompts que, dado el título y parte del texto, generasen:
 
 \begin{itemize}
   \item Valores para \verb+pais+ y \verb+ciudad+. Estos prompts se generaron exclusivamente para los documentos obtenidos por el spider \verb+wikivoyage+, documentos para los que estos campos quedaron vacíos.
@@ -12,4 +12,7 @@ Para este proyecto, se optó por usar la herramienta para enriquecer el índice 
   Los resultados de estos prompts se añadieron como contenido de un nuevo campo \verb+resumen+ en el índice, de forma que este resumen esté disponible inmediatamente sin realizar peticiones extra a la hora de la búsqueda.
 \end{itemize}
 
-Para recoger todas estas modificaciones se crea un nuevo script (\verb+llm.py+) con el que se crea un nuevo jsonl que, sieguiendo los pasos anteriormeente descripts, funciona de fuente para la creación de un nuevo índice, (\verb+enriched_index+), que substituye el índice utilizado anteriormente.
+Estos prompts se generaron haciendo uso de los parámetros de \verb+role+, para indicar la instrucción a cumplir y \verb+content+ para los datos entregados, así como \verb+max_tokens: 100+ y \verb+temperatur:0+, para generar respuestas menos variables.
+\\
+
+Las respuestas generadas se leen por un script (\verb+llm.py+) que las recoge en un .jsonl junto a la información extraída previamente por los crawlers. Este nuevo archivo sirve de base para la creación de un nuevo índice (\verb+enriched_index+), que substituye el índice utilizado anteriormente.
