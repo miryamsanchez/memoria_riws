@@ -1,2 +1,20 @@
 \chapter{Interfaz web}
 \label{chap:decisiones_busqueda}
+
+Para facilitar el uso de las funcionalidades desarrolladas en este proyecto, también se creo una interfaz web en \verb+python+, haciendo uso de la librería \verb+Flask+. Todo el código referente a esta funcionalidad está recogido en el módulo \verb+viajesweb+.
+
+Por la naturaleza de esta práctica, el diseño central es una barra de búsqueda que habilita la realización de los distintos tipos de búsqueda sobre el índice creado definidos en el capítulo de estrategias de búsqueda:
+\begin{itemize}
+  \item Búsquedas ponderadas con un mayor peso para el \verb+título+, pero combinando también \verb+secciones+, \verb+descripción+ y \verb+texto+.
+  \item Búsquedas extactas sobre el \verb+texto+ de una frase específica.
+  \item Filtrado de los resultados por \verb+tipo+, \verb+fuente+ y \verb+ciudad+.
+\end{itemize}
+
+Los resultados obtenidos para la búsqueda realizada se muestran, en el mismo orden que la búsqueda de elastic devuelve, como tarjetas que, además del \verb+título+, \verb+fuente+ y \verb+tipo+, muestran el resumen generado por el LLM, así como las apariciones del término en el \verb+texto+. Los casos de consulta vacía y que la búsqueda no devuelva resultado están contemplados.
+\\
+
+Esta interfaz está concebida como un prototipo, por lo que su ejecución es exclusivamente en local, ejecutando \verb+python -m viajesweb.app+, que aloja la aplicación en \verb+http://127.0.0.1:5000+.
+
+
+\noindent
+\includegraphics[width=\textwidth]{imaxes/site.png}
