@@ -6,11 +6,11 @@ En este capítulo se describe el diseño progresivo de la estrategia de recupera
 \section{Evolución y diseño de la estrategia de consulta}
 \label{sec:estrategias_consulta}
 
-Con el fin de contrastar el impacto de cada decisión sobre la relevancia, se implementaron tres estrategias en el módulo viajesindex:
+Con el fin de contrastar el impacto de cada decisión sobre la relevancia, se implementaron tres estrategias dentro del módulo \verb|viajesindex|:
 \begin{enumerate}
-    \item Búsqueda simple (consulta\_simple.py): línea base con consulta match exclusivamente sobre el campo texto.
-    \item Búsqueda multi-campo (consulta\_multi\_campo.py): amplía la búsqueda a título y texto mediante multi\_match (best\_fields), asignando el doble de peso al título.
-    \item Estrategia final (busqueda.py): combina ponderación diferenciada de campos, coincidencia de frases exactas, filtrado booleano sin penalización y resaltado de fragmentos.
+    \item Búsqueda simple (\verb|consulta_simple.py|): línea base con consulta match exclusivamente sobre el campo texto.
+    \item Búsqueda multi-campo (\verb|consulta_multi_campo.py|): amplía la búsqueda a título y texto mediante multi\_match (best\_fields), asignando el doble de peso al título.
+    \item Estrategia final (\verb|busqueda.py|): combina ponderación diferenciada de campos, coincidencia de frases exactas, filtrado booleano sin penalización y resaltado de fragmentos.
 \end{enumerate}
 
 La función construir\_consulta de busqueda.py articula una consulta compuesta bool con tres decisiones clave:
@@ -23,7 +23,7 @@ La función construir\_consulta de busqueda.py articula una consulta compuesta b
 \section{Evaluación experimental y análisis}
 \label{sec:evaluacion_experimental}
 
-Mediante el script evaluacion.py (con los 5 primeros resultados por consulta) se ejecutaron cuatro consultas del dominio y dos variantes filtradas, registrando la salida en resultados\_evaluacion.txt. El Cuadro~\ref{tab:evaluacion-busqueda} resume los tres primeros resultados de cada estrategia.
+Mediante el script \verb|evaluacion.py| (con los 5 primeros resultados por consulta) se ejecutaron cuatro consultas del dominio y dos variantes filtradas, registrando la salida en resultados\_evaluacion.txt. El Cuadro~\ref{tab:evaluacion-busqueda} resume los tres primeros resultados de cada estrategia.
 \begin{table}[htbp]
     \centering
     \scriptsize

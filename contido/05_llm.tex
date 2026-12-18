@@ -15,4 +15,4 @@ Para este proyecto, se optó por usar la herramienta para enriquecer el índice 
 Estos prompts se generaron haciendo uso de los parámetros de \verb+role+, para indicar la instrucción a cumplir y \verb+content+ para enviar los datos necesarios de cada documento, así como \verb+max_tokens:100+ y \verb+temperature:0+, para generar respuestas menos variables.
 \\
 
-Las respuestas generadas se leen por un script (\verb+llm.py+) que las recoge en un .jsonl junto a la información extraída previamente por los crawlers. Este nuevo archivo sirve de base para la creación de un nuevo índice (\verb+enriched_index+), que substituye el índice utilizado anteriormente.
+Las respuestas generadas se leen por un script (\verb+enrich_documents.py+) que las recoge en un .jsonl junto a la información extraída previamente por los crawlers. Este nuevo archivo sirve de base para la creación del índice, que incluye ya el campo resumen.

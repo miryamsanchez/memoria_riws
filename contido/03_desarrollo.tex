@@ -1,17 +1,16 @@
 \chapter{Desarrollo del sistema}
 \label{chap:desarrollo}
 
-En este capítulo se detalla la implementación de las fases de extracción de datos web (crawling), preparación de los registros e indexación en Elasticsearch, siguiendo el esquema unificado definido en el capítulo anterior.
+En este capítulo se detalla la implementación de las fases centrales de desarrollo de esta pŕactica: la extracción de datos web (crawling), preparación de los registros y la indexación en Elasticsearch, siguiendo el esquema unificado definido en el capítulo anterior.
 
 \section{Arquitectura y fase de crawling con Scrapy}
 \label{sec:crawling}
 
-El repositorio se estructura en dos paquetes independientes de Python ejecutados sobre Python 3.13 en Windows 10 con entorno virtual aislado (.venv) y dependencias fijadas en requirements.txt: viajescrawling (proyecto Scrapy encargado del rastreo, limpieza y exportación a JSON Lines) y viajesindex (creación del índice en Elasticsearch, carga masiva y funciones de búsqueda).
-
+El grueso del desarrollo de la práctica se hace sobre dos módulos, \verb|viajescrawling| y \verb |viajesindex| , ambos desarrollados sobre Python 3.13 en Windows 10 y NixOS, con entorno virtual aislado (.venv) y dependencias fijadas en requirements.txt. El primero, \verb |viajescrawling| es un proyecto Scrapy encargado del rastreo, limpieza y exportación a JSON Lines y \verb |viajesindex| incluye la creación del índice en Elasticsearch, carga masiva y funciones de búsqueda. Esta sección explicará el funcionamiento de ambos módulos.
 
 \section{Configuracion de Scrapy y spiders especializados}
 \label{sec:configuracion_spiders}
-En viajescrawling/settings.py y en cada spider se configuran las reglas de cortesía web y control de alcance detalladas en el Cuadro~\ref{tab:config-crawling}, manteniendo además la restricción por dominio y el filtro de peticiones duplicadas de Scrapy.
+En \verb|viajescrawling/settings.py| y en cada spider se configuran las reglas de cortesía web y control de alcance detalladas en el Cuadro~\ref{tab:config-crawling}, manteniendo además la restricción por dominio y el filtro de peticiones duplicadas de Scrapy.
 
 \begin{table}[!htbp]
     \centering
@@ -61,6 +60,32 @@ Como limitaciones detectadas, el script check.py inspecciona únicamente los fic
 
 Se creó el índice viajes en una instancia local de Elasticsearch (\url{http://localhost:9200}) con un shard primario, cero réplicas y esquema estricto (dynamic: strict), tomando cada página web como unidad documental.
 
-Tras una versión inicial (index\_antiguo.py) donde el campo secciones era de tipo keyword, en index\_mejora.py se redefinió como campo compuesto: tipo principal text con analizador spanish para búsquedas léxicas sobre los encabezados de Wikivoyage, y subcampo secciones.raw de tipo keyword para filtros exactos. Al comprobar con el endpoint \_analyze que el índice inicial no filtraba palabras vacías ni lematizaba, se eliminó y recreó con index\_mejora.py, verificando que «qué ver en Santiago de Compostela» se reducía a las raíces ver, santiag y compostel antes de reindexar.
+Tras una versión inicial, guardada en el proyecto como \verb|indice_basico| donde el campo secciones era de tipo keyword, se redefinió como campo compuesto: tipo principal text con analizador spanish para búsquedas léxicas sobre los encabezados de Wikivoyage, y subcampo secciones.raw de tipo keyword para filtros exactos. Al comprobar con el endpoint \_analyze que el índice inicial no filtraba palabras vacías ni lematizaba, se recreó el índice verificando que «qué ver en Santiago de Compostela» se reducía a las raíces ver, santiag y compostel antes de reindexar. Al índice se le añade posteriormente un campo resumen, a través del uso del LLM proporcionado, quedando los campos del índice, quedando los mappings:
 
-Finalmente, viajesindex/carga.py ingesta los 828 documentos unificados de index.jsonl mediante carga por lotes (streaming\_bulk con tamaño de lote 200), usando el hash SHA-256 como identificador de documento para asegurar idempotencia y ejecutando un refresco del índice al finalizar.
+\begin{verbatim}
+mappings ={
+    "dynamic": "strict",
+    "properties": {
+        "id": {"type": "keyword"},
+        "ciudad": {"type": "keyword"},
+        "pais": {"type": "keyword"},
+        "tipo": {"type": "keyword"},
+        "fuente": {"type": "keyword"},
+        "url_origen": {"type": "keyword"},
+        "titulo": {"type": "text", "analyzer": "spanish"},
+        "descripcion": {"type": "text", "analyzer": "spanish"},
+        "texto": {"type": "text", "analyzer": "spanish"},
+        "secciones": {
+            "type": "text",
+            "analyzer": "spanish",
+            "fields": {
+                "raw": {"type": "keyword"}
+            }
+        },
+        "resumen": {"type": "text", "analyzer": "spanish"}
+    }
+\end{verbatim}
+
+Finalmente, viajesindex/carga.py ingesta los 828 documentos obtenidos mediante el crawling de ambas fuentes mediante carga por lotes (streaming\_bulk con tamaño de lote 200), usando el hash SHA-256 como identificador de documento para asegurar idempotencia y ejecutando un refresco del índice al finalizar.
+
+
